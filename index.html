@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Vein — Infinite Ore</title>
+  <style>
+    :root {
+      --paper: #f4ead4;
+      --dim: #c4b79a;
+    }
+    * { box-sizing: border-box; user-select: none; }
+    input, textarea, select { user-select: text; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #0c1018;
+      font-family: "Segoe UI", Tahoma, sans-serif;
+      color: var(--paper);
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    #overlay, #hud { position: fixed; inset: 0; }
+    #overlay {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(8, 10, 16, 0.78);
+      cursor: pointer;
+      z-index: 4;
+    }
+    #overlay.hidden { display: none; }
+    .panel {
+      text-align: center;
+      max-width: 34rem;
+      padding: 2rem 1.5rem;
+    }
+    h1 {
+      margin: 0 0 0.4rem;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      font-size: 1.7rem;
+    }
+    .tag {
+      color: var(--dim);
+      margin: 0 0 1.4rem;
+      letter-spacing: 0.04em;
+    }
+    .controls {
+      text-align: left;
+      display: grid;
+      grid-template-columns: 7.5rem 1fr;
+      gap: 0.35rem 0.8rem;
+      font-size: 0.95rem;
+      line-height: 1.35;
+      margin: 0 auto 1.4rem;
+      width: fit-content;
+    }
+    kbd {
+      display: inline-block;
+      min-width: 1.4rem;
+      padding: 0.05rem 0.4rem;
+      border: 1px solid #6a624e;
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      background: #2a261c;
+      font: 0.8rem ui-monospace, Consolas, monospace;
+      text-align: center;
+    }
+    .hint { color: var(--dim); font-size: 0.9rem; line-height: 1.45; }
+    .name-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin: 0.8rem 0 0.4rem;
+      font: 12px ui-monospace, Consolas, monospace;
+      color: var(--dim);
+      pointer-events: auto;
+    }
+    .name-row input {
+      width: 8rem;
+      font: 12px ui-monospace, Consolas, monospace;
+      color: var(--paper);
+      background: #0a1018;
+      border: 1px solid #6a624e;
+      padding: 6px 8px;
+      outline: none;
+      pointer-events: auto;
+    }
+    .settings-box {
+      margin: 0.9rem auto 0.4rem;
+      padding: 10px 12px;
+      max-width: 22rem;
+      text-align: left;
+      background: #0a1018aa;
+      border: 1px solid #6a624e66;
+      pointer-events: auto;
+    }
+    .settings-box h3 {
+      margin: 0 0 8px;
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--dim);
+      font-weight: 700;
+    }
+    .settings-box label {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font: 12px ui-monospace, Consolas, monospace;
+      color: var(--paper);
+      cursor: pointer;
+      margin: 6px 0;
+      line-height: 1.35;
+    }
+    .settings-box input[type="radio"] {
+      margin-top: 2px;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    #players {
+      position: absolute;
+      left: 12px;
+      top: 10px;
+      min-width: 11rem;
+      max-width: 16rem;
+      max-height: 28vh;
+      overflow-y: auto;
+      padding: 8px 10px;
+      background: #0008;
+      border: 1px solid #000c;
+      font: 11px ui-monospace, Consolas, monospace;
+      z-index: 2;
+    }
+    #players .plist-head {
+      color: var(--dim);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      font-size: 10px;
+      margin-bottom: 6px;
+    }
+    #players .plist-head span { float: right; letter-spacing: 0; text-transform: none; opacity: 0.8; }
+    #players .plist-row { padding: 2px 0; color: #d8d0c0; }
+    #players .plist-row.you { color: #ffe08a; }
+    #hud { pointer-events: none; z-index: 3; }
+    .crosshair {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 16px;
+      height: 16px;
+      margin: -8px 0 0 -8px;
+    }
+    .crosshair::before, .crosshair::after {
+      content: "";
+      position: absolute;
+      background: #fff;
+      box-shadow: 0 0 0 1px #0008;
+    }
+    .crosshair::before { left: 7px; top: 2px; width: 2px; height: 12px; }
+    .crosshair::after { left: 2px; top: 7px; width: 12px; height: 2px; }
+    #crack-hud {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 72px;
+      height: 72px;
+      margin: -36px 0 0 -36px;
+      opacity: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(135deg, transparent 46%, #fff 46%, #fff 50%, transparent 50%),
+        linear-gradient(45deg, transparent 46%, #fff9 46%, #fff9 49%, transparent 49%),
+        linear-gradient(100deg, transparent 48%, #fff8 48%, #fff8 51%, transparent 51%);
+      mix-blend-mode: screen;
+      filter: drop-shadow(0 0 1px #000);
+      transition: opacity 0.05s linear;
+    }
+    #crack-hud[data-stage="1"] {
+      background:
+        linear-gradient(135deg, transparent 44%, #fff 44%, #fff 52%, transparent 52%),
+        linear-gradient(40deg, transparent 45%, #fff 45%, #fff 50%, transparent 50%),
+        linear-gradient(100deg, transparent 47%, #fffc 47%, #fffc 53%, transparent 53%);
+    }
+    #crack-hud[data-stage="2"] {
+      background:
+        linear-gradient(135deg, transparent 40%, #fff 40%, #fff 55%, transparent 55%),
+        linear-gradient(35deg, transparent 42%, #fff 42%, #fff 52%, transparent 52%),
+        linear-gradient(95deg, transparent 44%, #fff 44%, #fff 54%, transparent 54%),
+        linear-gradient(160deg, transparent 46%, #fffa 46%, #fffa 50%, transparent 50%);
+    }
+    #crack-hud[data-stage="3"] {
+      background:
+        linear-gradient(135deg, transparent 35%, #fff 35%, #fff 58%, transparent 58%),
+        linear-gradient(30deg, transparent 38%, #fff 38%, #fff 55%, transparent 55%),
+        linear-gradient(90deg, transparent 40%, #fff 40%, #fff 56%, transparent 56%),
+        linear-gradient(150deg, transparent 42%, #fff 42%, #fff 52%, transparent 52%),
+        linear-gradient(200deg, transparent 45%, #fffc 45%, #fffc 50%, transparent 50%);
+    }
+    .hotbar-wrap {
+      position: absolute;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      text-align: center;
+    }
+    #block-name {
+      font-size: 0.8rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      text-shadow: 0 1px 0 #000, 0 0 6px #000;
+      margin-bottom: 8px;
+      height: 1.1em;
+    }
+    .hotbar {
+      display: flex;
+      gap: 4px;
+      padding: 6px;
+      background: #0008;
+      border: 2px solid #000c;
+    }
+    .slot {
+      width: 46px;
+      height: 46px;
+      border: 2px solid #3a3a3a;
+      background: #1c1c1c;
+      position: relative;
+      image-rendering: pixelated;
+    }
+    .slot.selected {
+      border-color: #fff;
+      outline: 2px solid #000;
+    }
+    .slot canvas { width: 100%; height: 100%; display: block; }
+    .slot .num {
+      position: absolute;
+      left: 3px;
+      top: 1px;
+      font-size: 10px;
+      color: #eee;
+      text-shadow: 0 1px 0 #000;
+    }
+    #stats {
+      position: absolute;
+      left: 12px;
+      top: auto;
+      bottom: 110px;
+      font: 12px ui-monospace, Consolas, monospace;
+      text-shadow: 0 1px 2px #000;
+      line-height: 1.45;
+    }
+    #dim-badge {
+      position: absolute;
+      left: 12px;
+      top: 64px;
+      font: 700 11px ui-monospace, Consolas, monospace;
+      letter-spacing: 0.14em;
+      padding: 4px 8px;
+      background: #0a3050cc;
+      border: 1px solid #6ab0ff55;
+      color: #9ad0ff;
+    }
+    #dim-badge.abyss {
+      background: #2a0a40cc;
+      border-color: #c080ff55;
+      color: #d0a8ff;
+    }
+    #dim-badge.nether {
+      background: #401008cc;
+      border-color: #ff804055;
+      color: #ffb080;
+    }
+    #dim-badge.frost {
+      background: #0a2840cc;
+      border-color: #80d0ff55;
+      color: #c8ecff;
+    }
+    #dim-badge.cheese {
+      background: #503010cc;
+      border-color: #f0c06055;
+      color: #ffd878;
+    }
+    #dim-badge.bloom {
+      background: #143018cc;
+      border-color: #60c06055;
+      color: #90e080;
+    }
+    #dim-badge.toxic {
+      background: #283010cc;
+      border-color: #c0ff4055;
+      color: #c8ff60;
+    }
+    #dim-badge.candy {
+      background: #401828cc;
+      border-color: #ff90d055;
+      color: #ffb0d8;
+    }
+    #dim-badge.storm {
+      background: #182038cc;
+      border-color: #80a0ff55;
+      color: #a8c8ff;
+    }
+    #dim-badge.crystal {
+      background: #203050cc;
+      border-color: #c0e0ff55;
+      color: #e0f0ff;
+    }
+    #dim-badge.shadow {
+      background: #140820cc;
+      border-color: #a060ff55;
+      color: #c090ff;
+    }
+    #dim-badge.ocean {
+      background: #0a2840cc;
+      border-color: #40c0ff55;
+      color: #80d8ff;
+    }
+    #dim-badge.neon {
+      background: #200828cc;
+      border-color: #ff40ff55;
+      color: #ff80ff;
+    }
+    #dim-badge.ancient {
+      background: #302010cc;
+      border-color: #c0a04055;
+      color: #e0c060;
+    }
+    #dim-badge.dream {
+      background: #281038cc;
+      border-color: #e0a0ff55;
+      color: #f0c0ff;
+    }
+    #dim-badge.mirage {
+      background: #403010cc;
+      border-color: #ffd06055;
+      color: #ffe090;
+    }
+    #dim-badge.honey {
+      background: #402808cc;
+      border-color: #ffc04055;
+      color: #ffd878;
+    }
+    #dim-badge.volcano {
+      background: #401008cc;
+      border-color: #ff602055;
+      color: #ff9050;
+    }
+    #dim-badge.fungi {
+      background: #281838cc;
+      border-color: #c080e055;
+      color: #d0a0f0;
+    }
+    #dim-badge.aurora {
+      background: #083030cc;
+      border-color: #60ffe055;
+      color: #a0ffe8;
+    }
+    #dim-badge.gear {
+      background: #302818cc;
+      border-color: #e0c06055;
+      color: #e8d080;
+    }
+    #dim-badge.glitch {
+      background: #082018cc;
+      border-color: #40ff8055;
+      color: #80ffb0;
+    }
+    #dim-badge.rift {
+      background: #180828cc;
+      border-color: #a060ff55;
+      color: #c0a0ff;
+    }
+    #dim-badge.shadowrealm {
+      background: #100020ee;
+      border-color: #ff80ff88;
+      color: #ffe0ff;
+      box-shadow: 0 0 16px #ff40ff55;
+    }
+    #portal-dest {
+      position: absolute;
+      left: 12px;
+      top: 96px;
+      font: 11px ui-monospace, Consolas, monospace;
+      text-shadow: 0 1px 2px #000;
+      color: #c8a0ff;
+      letter-spacing: 0.04em;
+      line-height: 1.4;
+      background: #0006;
+      padding: 6px 8px;
+      border: 1px solid #c8a0ff33;
+      max-height: 40vh;
+      overflow-y: auto;
+    }
+    #portal-dest kbd {
+      font-size: 10px;
+      padding: 0 3px;
+      min-width: 0;
+    }
+    #shop {
+      display: none;
+      position: absolute;
+      left: 12px;
+      bottom: 18px;
+      transform: none;
+      min-width: 0;
+      width: 13.5rem;
+      max-height: 42vh;
+      overflow-y: auto;
+      padding: 8px 10px;
+      background: #0c1018ee;
+      border: 1px solid #6a624e;
+      pointer-events: none;
+      text-align: left;
+      box-shadow: 0 4px 16px #0008;
+    }
+    #shop.open { display: block; }
+    #shop h2 {
+      margin: 0 0 6px;
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--dim);
+      font-weight: 600;
+    }
+    #shop .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.6rem;
+      font: 11px ui-monospace, Consolas, monospace;
+      padding: 2px 0;
+      border-bottom: 1px solid #ffffff12;
+    }
+    #shop .row:last-of-type { border-bottom: none; }
+    #shop .keys {
+      margin-top: 6px;
+      font-size: 9px;
+      color: var(--dim);
+      line-height: 1.4;
+    }
+    #shop kbd {
+      font-size: 9px;
+      padding: 0 3px;
+      min-width: 0;
+    }
+    #ores {
+      position: absolute;
+      right: 12px;
+      top: 10px;
+      min-width: 13rem;
+      max-height: calc(100% - 90px);
+      overflow-y: auto;
+      padding: 10px 12px;
+      background: #0008;
+      border: 1px solid #000c;
+    }
+    #ores h2 {
+      margin: 0 0 8px;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--dim);
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+      background: #000c;
+      z-index: 2;
+      padding-bottom: 4px;
+    }
+    #ores h2 .scroll-hint {
+      float: right;
+      letter-spacing: 0.08em;
+      opacity: 0.55;
+      font-size: 10px;
+      text-transform: none;
+    }
+    .ore-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      padding: 2px 0;
+    }
+    .ore-row .swatch {
+      width: 10px;
+      height: 10px;
+      border: 1px solid #000;
+      flex: none;
+    }
+    .ore-row .label { flex: 1; }
+    .ore-row b { font-variant-numeric: tabular-nums; }
+    #ores .score {
+      margin: 0 0 8px;
+      padding: 6px 0 8px;
+      border-bottom: 1px solid #ffffff22;
+      display: flex;
+      justify-content: space-between;
+      font-size: 15px;
+      position: sticky;
+      top: 22px;
+      background: #0a0c10ee;
+      z-index: 2;
+    }
+    #pickup {
+      position: absolute;
+      left: 50%;
+      top: 40%;
+      transform: translate(-50%, 8px);
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-shadow: 0 2px 10px #000;
+      opacity: 0;
+      transition: opacity 0.12s linear, transform 0.45s ease-out;
+    }
+    #pickup.show {
+      opacity: 1;
+      transform: translate(-50%, -18px);
+    }
+    #wiki-btn {
+      position: absolute;
+      right: calc(12px + 14.5rem);
+      top: 12px;
+      z-index: 5;
+      pointer-events: auto;
+      cursor: pointer;
+      font: 700 12px ui-monospace, Consolas, monospace;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #f4ead4;
+      background: #2a3a55;
+      border: 2px solid #c4b79a;
+      padding: 10px 16px;
+      box-shadow: 0 4px 16px #000a;
+    }
+    #wiki-btn:hover { background: #3a5070; border-color: #ffe8a0; color: #fff; }
+    #overlay-wiki {
+      margin-top: 1rem;
+      pointer-events: auto;
+      cursor: pointer;
+      font: 700 12px ui-monospace, Consolas, monospace;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #f4ead4;
+      background: #2a3a55;
+      border: 2px solid #c4b79a;
+      padding: 10px 18px;
+    }
+    #overlay-wiki:hover { background: #3a5070; border-color: #ffe8a0; }
+    #wiki {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      background: rgba(6, 8, 14, 0.88);
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      pointer-events: auto;
+    }
+    #wiki.open { display: flex; }
+    #wiki .wiki-panel {
+      width: min(960px, 100%);
+      height: min(820px, 92vh);
+      background: #0e1420;
+      border: 1px solid #6a624e;
+      box-shadow: 0 12px 40px #000a;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #wiki .wiki-head {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      padding: 12px 14px;
+      border-bottom: 1px solid #ffffff18;
+      background: #121a28;
+    }
+    #wiki .wiki-head h2 {
+      margin: 0;
+      font-size: 13px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--dim);
+      font-weight: 700;
+      margin-right: auto;
+    }
+    #wiki .wiki-head input,
+    #wiki .wiki-head select {
+      font: 12px ui-monospace, Consolas, monospace;
+      color: var(--paper);
+      background: #0a1018;
+      border: 1px solid #4a4450;
+      padding: 6px 8px;
+      outline: none;
+      pointer-events: auto;
+    }
+    #wiki .wiki-head input { width: 11rem; }
+    #wiki .wiki-head select { max-width: 9rem; }
+    #wiki .wiki-close {
+      font: 600 11px ui-monospace, Consolas, monospace;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--paper);
+      background: #2a1820;
+      border: 1px solid #8a5060;
+      padding: 6px 10px;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+    #wiki .wiki-meta {
+      padding: 6px 14px;
+      font: 11px ui-monospace, Consolas, monospace;
+      color: var(--dim);
+      border-bottom: 1px solid #ffffff10;
+    }
+    #wiki .wiki-body {
+      flex: 1;
+      overflow: auto;
+      pointer-events: auto;
+    }
+    #wiki table {
+      width: 100%;
+      border-collapse: collapse;
+      font: 12px ui-monospace, Consolas, monospace;
+    }
+    #wiki th {
+      position: sticky;
+      top: 0;
+      background: #182030;
+      color: var(--dim);
+      text-align: left;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      font-size: 10px;
+      padding: 8px 10px;
+      border-bottom: 1px solid #ffffff22;
+      z-index: 1;
+    }
+    #wiki td {
+      padding: 6px 10px;
+      border-bottom: 1px solid #ffffff0c;
+      vertical-align: middle;
+    }
+    #wiki tr:hover td { background: #ffffff08; }
+    #wiki .w-swatch {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border: 1px solid #000;
+      margin-right: 6px;
+      vertical-align: -1px;
+    }
+    #wiki .w-preview {
+      width: 40px;
+      height: 40px;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      border: 1px solid #000c;
+      background: #0006;
+      box-shadow: inset 0 0 0 1px #ffffff18;
+      display: block;
+    }
+    #wiki .w-preview.shiny {
+      box-shadow: 0 0 10px #ffe08088, inset 0 0 0 1px #ffffff44;
+    }
+    #wiki .w-name { white-space: nowrap; }
+    #wiki .w-shiny { color: #ffe080; }
+    #wiki .w-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    #wiki .w-dim { color: #a8b8d0; white-space: nowrap; }
+    #wiki .w-rare { color: #d0c090; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div id="overlay">
+    <div class="panel">
+      <h1>Vein</h1>
+      <p class="tag">Infinite depth. 24 worlds. Multiplayer dig.</p>
+      <div class="controls">
+        <div><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></div><div>Move</div>
+        <div><kbd>Space</kbd></div><div>Jump</div>
+        <div><kbd>Shift</kbd></div><div>Sprint</div>
+        <div id="ctrl-mine">Hold LMB</div><div id="ctrl-mine-desc">Mine — cracks show stages</div>
+        <div id="ctrl-place">Right click</div><div id="ctrl-place-desc">Place</div>
+        <div>Hotbar <kbd>2</kbd></div><div>Portal block</div>
+        <div><kbd>R</kbd></div><div>Cycle portal world (list on left)</div>
+        <div><kbd>E</kbd></div><div>Travel (stand in portal)</div>
+        <div><kbd>U</kbd></div><div>Toggle upgrade shop</div>
+        <div><kbd>B</kbd> <kbd>N</kbd> <kbd>M</kbd> <kbd>J</kbd> <kbd>K</kbd></div><div>Buy core upgrades</div>
+        <div><kbd>Y</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>V</kbd></div><div>Wealth · Reach · Drill · Magnet</div>
+        <div><kbd>↑</kbd> <kbd>↓</kbd></div><div>Scroll ore sack</div>
+        <div><kbd>H</kbd> / Wiki</div><div>Full ore wiki (rarity · score · mine time)</div>
+        <div><kbd>Esc</kbd></div><div>Release mouse</div>
+      </div>
+      <p class="hint">24 worlds via portal <kbd>R</kbd>/<kbd>E</kbd>. <b>Shadow Realm</b> unlocks at <b>1M</b> score. Mine time = ∛(ore score). 10k+ ores.</p>
+      <label class="name-row">Name
+        <input id="player-name" type="text" maxlength="16" value="Miner" autocomplete="off" spellcheck="false"/>
+      </label>
+      <div class="settings-box">
+        <h3>Settings · Mouse</h3>
+        <label>
+          <input type="radio" name="mouse-mode" id="mouse-normal" value="normal" checked/>
+          <span>LMB mine · RMB place (default)</span>
+        </label>
+        <label>
+          <input type="radio" name="mouse-mode" id="mouse-swap" value="swap"/>
+          <span>LMB place · RMB mine</span>
+        </label>
+      </div>
+      <button id="overlay-wiki" type="button">Open Ore Wiki · H</button>
+    </div>
+  </div>
+  <div id="hud">
+    <div id="stats"></div>
+    <div id="players"></div>
+    <div id="dim-badge">OVERWORLD</div>
+    <div id="portal-dest">Portal → Abyss</div>
+    <div id="shop" class="open">
+      <h2>Upgrades</h2>
+      <div class="row"><span>Pickaxe <b id="shop-pick-lv">0</b></span><span id="shop-pick-cost">40</span></div>
+      <div class="row"><span>Fortune <b id="shop-fort-lv">0</b></span><span id="shop-fort-cost">60</span></div>
+      <div class="row"><span>Lamp <b id="shop-lamp-lv">0</b></span><span id="shop-lamp-cost">30</span></div>
+      <div class="row"><span>Jump <b id="shop-jump-lv">0</b></span><span id="shop-jump-cost">50</span></div>
+      <div class="row"><span>Boots <b id="shop-boot-lv">0</b></span><span id="shop-boot-cost">45</span></div>
+      <div class="row"><span>Wealth <b id="shop-wealth-lv">0</b></span><span id="shop-wealth-cost">80</span></div>
+      <div class="row"><span>Reach <b id="shop-reach-lv">0</b></span><span id="shop-reach-cost">55</span></div>
+      <div class="row"><span>Drill <b id="shop-drill-lv">0</b></span><span id="shop-drill-cost">70</span></div>
+      <div class="row"><span>Magnet <b id="shop-magnet-lv">0</b></span><span id="shop-magnet-cost">65</span></div>
+      <div class="keys">
+        <kbd>B</kbd> pick · <kbd>N</kbd> fort · <kbd>M</kbd> lamp<br>
+        <kbd>J</kbd> jump · <kbd>K</kbd> boots · <kbd>Y</kbd> wealth<br>
+        <kbd>T</kbd> reach · <kbd>G</kbd> drill · <kbd>V</kbd> magnet<br>
+        <kbd>U</kbd> hide shop
+      </div>
+    </div>
+    <div id="ores"></div>
+    <button id="wiki-btn" type="button">Wiki · H</button>
+    <div id="pickup"></div>
+    <div id="crack-hud" data-stage="0"></div>
+    <div class="crosshair"></div>
+    <div class="hotbar-wrap">
+      <div id="block-name">Torch</div>
+      <div class="hotbar" id="hotbar"></div>
+    </div>
+  </div>
+  <div id="wiki">
+    <div class="wiki-panel">
+      <div class="wiki-head">
+        <h2>Ore Wiki</h2>
+        <input id="wiki-search" type="search" placeholder="Search…" autocomplete="off" spellcheck="false"/>
+        <select id="wiki-dim"></select>
+        <button id="wiki-close" type="button">Close</button>
+      </div>
+      <div class="wiki-meta" id="wiki-meta">Loading…</div>
+      <div class="wiki-body">
+        <table>
+          <thead>
+            <tr>
+              <th>Look</th>
+              <th>Ore</th>
+              <th>World</th>
+              <th>Rarity</th>
+              <th class="w-num">Score</th>
+              <th class="w-num">Mine (pick 0)</th>
+              <th class="w-num">Mine (yours)</th>
+            </tr>
+          </thead>
+          <tbody id="wiki-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
